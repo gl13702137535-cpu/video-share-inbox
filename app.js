@@ -4,7 +4,7 @@ const analyzeButton = document.querySelector("#analyze");
 const pasteButton = document.querySelector("#paste");
 
 function escapeHtml(value) {
-  return String(value ?? "")
+  return String(value == null ? "" : value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -61,11 +61,13 @@ function fetchBilibili(bvid) {
 
     window[callback] = (payload) => {
       cleanup();
-      if (payload?.code === 0 && payload.data) {
+      if (payload && payload.code === 0 && payload.data) {
         resolve({
           source: "Bilibili",
           title: payload.data.title,
-          uploader: payload.data.owner?.name || "",
+          uploader: payload.data.owner && payload.data.owner.name
+            ? payload.data.owner.name
+            : "",
           duration: payload.data.duration || 0,
           thumbnail: payload.data.pic || "",
           description: payload.data.desc || "",
@@ -91,11 +93,12 @@ function fetchBilibili(bvid) {
 }
 
 async function getMetadata(url, sharedTitle) {
-  const bvid = url.match(/\/video\/(BV[a-zA-Z0-9]+)/i)?.[1];
+  const bvidMatch = url.match(/\/video\/(BV[a-zA-Z0-9]+)/i);
+  const bvid = bvidMatch ? bvidMatch[1] : "";
   if (bvid) {
     try {
       return await fetchBilibili(bvid);
-    } catch {
+    } catch (error) {
       // Fall through to the shared text.
     }
   }
@@ -171,7 +174,10 @@ function buildDetailedReading(categories, info) {
     score += 1;
     scoreReasons.push("有可执行步骤");
   }
-  if (Number(info.stats?.like || 0) >= 5000 || Number(info.stats?.favorite || 0) >= 2000) {
+  if (
+    Number((info.stats && info.stats.like) || 0) >= 5000 ||
+    Number((info.stats && info.stats.favorite) || 0) >= 2000
+  ) {
     score += 1;
     scoreReasons.push("收藏和互动数据较高");
   }
@@ -189,6 +195,131 @@ function buildDetailedReading(categories, info) {
         : "直接记录工具名称、原始链接、最终效果，以及视频没有讲清楚的限制。";
 
   return { audience, insights, score, scoreReasons, watchFocus };
+}
+
+function buildProjectPlan(categories, info) {
+  if (categories.includes("硬件 DIY")) {
+    return {
+      name: "硬件演示与远程控制台",
+      positioning: "把视频里的硬件玩法做成“设备接入 + 实时状态 + 远程操作 + 日志记录”的完整小项目。",
+      users: "硬件玩家、嵌入式学生、机器人爱好者",
+      features: [
+        "记录设备型号、接线方式、供电和固件版本",
+        "实时显示在线状态、传感器数据与报警",
+        "提供一键烧录、重启和参数配置入口",
+        "保存调试日志并支持导出",
+        "手机端查看设备状态和远程操作",
+      ],
+      stack: ["ESP32/Arduino", "MQTT 或 WebSocket", "Python FastAPI", "SQLite", "响应式 Web 控制台"],
+      data: ["设备 ID", "传感器数据", "固件版本", "操作记录", "异常日志"],
+      phases: [
+        "第 1 天：确认硬件清单、接线和最小可运行示例",
+        "第 2-3 天：让设备上报状态并能接收控制命令",
+        "第 4-5 天：做 Web 控制台、日志与异常提醒",
+        "第 2 周：补烧录说明、稳定性测试和部署文档",
+      ],
+      acceptance: "设备断线可恢复、控制命令有反馈、数据能保存，手机可完成主要操作。",
+      cost: "主要成本是开发板和外设；软件可全部本地运行。",
+    };
+  }
+
+  if (categories.includes("AI 工具")) {
+    return {
+      name: "AI 工作流助手",
+      positioning: "把视频里的 AI 能力收敛成一个单任务输入输出工具，先保证结果稳定，再扩展自动化。",
+      users: "内容创作者、运营、产品经理和需要重复处理资料的人",
+      features: [
+        "单一输入入口：链接、文字、图片或文件",
+        "结构化输出：摘要、分类、步骤、风险和结果",
+        "提示词与模型参数保存为模板",
+        "任务历史和结果对比",
+        "一键复制、导出 Markdown 或 JSON",
+      ],
+      stack: ["静态前端或 React", "Python FastAPI", "大模型 API 或本地模型", "SQLite", "Docker"],
+      data: ["用户输入", "模型输出", "模板配置", "调用耗时", "失败原因"],
+      phases: [
+        "第 1 天：固定一个真实输入和期望输出",
+        "第 2-3 天：接通模型、模板和结构化 JSON",
+        "第 4-5 天：增加历史、重试、导出与错误提示",
+        "第 2 周：补调用成本统计、并发限制和部署",
+      ],
+      acceptance: "同一输入重复执行结果稳定，失败可重试，输出可以直接用于下一步工作。",
+      cost: "MVP 主要是模型调用费；可通过限制长度、使用小模型和缓存降低成本。",
+    };
+  }
+
+  if (categories.includes("自动化")) {
+    return {
+      name: "重复流程自动化助手",
+      positioning: "把视频中的操作拆成可监控、可重试、可人工接管的自动流程。",
+      users: "运营、电商、行政、内容团队和独立开发者",
+      features: [
+        "流程配置：触发条件、输入和执行步骤",
+        "任务队列：运行、暂停、重试和取消",
+        "人工确认节点，避免账号操作失控",
+        "运行日志和失败截图",
+        "结果通知与数据统计",
+      ],
+      stack: ["Python", "FastAPI", "SQLite/PostgreSQL", "任务队列", "Web 控制台"],
+      data: ["任务输入", "执行状态", "错误原因", "人工确认记录", "运行时长"],
+      phases: [
+        "第 1 天：只自动化一个重复动作并记录人工步骤",
+        "第 2-3 天：加入队列、重试和异常捕获",
+        "第 4-5 天：增加人工确认、通知和日志页面",
+        "第 2 周：做权限、频率限制和稳定性测试",
+      ],
+      acceptance: "失败不会静默、危险操作有人工确认、每次运行都能追溯。",
+      cost: "软件成本低；主要成本是平台合规、账号风控和异常处理。",
+    };
+  }
+
+  if (categories.includes("开源项目")) {
+    return {
+      name: "开源项目评估与复刻台",
+      positioning: "把视频中出现的开源项目转成可筛选、可比较、可执行复刻清单的工具。",
+      users: "开发者、独立产品作者和需要寻找现成方案的人",
+      features: [
+        "导入视频链接或 GitHub 仓库地址",
+        "读取项目简介、许可证、更新时间和热度",
+        "生成功能拆解与最小复刻步骤",
+        "对比同类开源项目",
+        "收藏并标记“试用、可用、放弃”",
+      ],
+      stack: ["静态前端", "Python FastAPI", "GitHub API", "SQLite", "GitHub Pages/Vercel"],
+      data: ["仓库地址", "许可证", "技术栈", "最近更新", "评分与备注"],
+      phases: [
+        "第 1 天：做项目录入和基础信息卡片",
+        "第 2-3 天：接入 GitHub API 并生成复刻清单",
+        "第 4-5 天：增加收藏、比较和筛选",
+        "第 2 周：补自动更新、标签和导出",
+      ],
+      acceptance: "输入一个仓库后，能在 30 秒内判断技术栈、维护状态和是否值得继续研究。",
+      cost: "公开 API 基本免费；主要投入是信息清洗和用户筛选逻辑。",
+    };
+  }
+
+  return {
+    name: "视频灵感转项目方案工具",
+    positioning: "把视频标题和公开信息转成结构化项目机会清单，帮助判断能不能做、先做什么。",
+    users: "想从视频里找项目机会、做产品验证或内容创作的人",
+    features: [
+      "视频链接与分享文字录入",
+      "识别项目类型、适用人群和核心功能",
+      "生成技术栈、MVP 步骤与验收标准",
+      "保存项目想法并标记优先级",
+      "导出项目方案 Markdown",
+    ],
+    stack: ["HTML/CSS/JavaScript", "可选 Python FastAPI", "SQLite", "Markdown 导出"],
+    data: ["视频链接", "项目摘要", "功能清单", "技术方案", "优先级"],
+    phases: [
+      "第 1 天：完成输入、分类和方案模板",
+      "第 2-3 天：增加保存、比较和导出",
+      "第 4-5 天：接入更完整的视频与网页信息",
+      "第 2 周：补用户反馈和项目进展跟踪",
+    ],
+    acceptance: "看完一个视频后，能直接得到一份可以交给开发执行的项目说明。",
+    cost: "静态版零服务器成本；增加自动抓取和 AI 分析后再考虑后端费用。",
+  };
 }
 
 async function analyze() {
@@ -223,6 +354,7 @@ async function analyze() {
         ? "中：需要安装依赖并复刻一次"
         : "低到中：可以先按视频步骤试做";
     const detail = buildDetailedReading(categories, info);
+    const project = buildProjectPlan(categories, info);
     const stats = info.stats || {};
     const statChips = [
       stats.view ? `<span class="chip">播放 ${formatNumber(stats.view)}</span>` : "",
@@ -252,7 +384,24 @@ async function analyze() {
           <p>${escapeHtml(detail.scoreReasons.join("；") || "信息有限，建议先看完整演示")}</p>
         </div>
       </div>
-      <h3>一句话判断</h3>
+      <div class="project-plan">
+        <p class="eyebrow">可直接执行的项目方案</p>
+        <h3>${escapeHtml(project.name)}</h3>
+        <p>${escapeHtml(project.positioning)}</p>
+        <h4>目标用户</h4>
+        <p>${escapeHtml(project.users)}</p>
+        <h4>核心功能</h4>
+        <ul>${project.features.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+        <h4>建议技术栈</h4>
+        <div class="chips">${project.stack.map((item) => `<span class="chip">${escapeHtml(item)}</span>`).join("")}</div>
+        <h4>MVP 实施步骤</h4>
+        <ol>${project.phases.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ol>
+        <h4>验收标准</h4>
+        <p>${escapeHtml(project.acceptance)}</p>
+        <h4>成本判断</h4>
+        <p>${escapeHtml(project.cost)}</p>
+      </div>
+      <h3>视频判断</h3>
       <p>这是一个偏「${escapeHtml(categories.slice(0, 3).join("、"))}」的内容。${
         categories.includes("开源项目")
           ? "最值得确认的是源码是否公开、维护是否活跃。"
@@ -290,7 +439,7 @@ pasteButton.addEventListener("click", async () => {
   try {
     sourceInput.value = await navigator.clipboard.readText();
     analyze();
-  } catch {
+  } catch (error) {
     sourceInput.focus();
     resultBox.innerHTML = '<p class="placeholder">请长按输入框粘贴分享内容。</p>';
   }
