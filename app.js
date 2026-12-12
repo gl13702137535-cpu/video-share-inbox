@@ -368,7 +368,7 @@ async function requestAIPlan(info, categories, raw, url) {
           {
             role: "system",
             content:
-              "你是一名资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部使用中文。严格输出一个 JSON 对象，不要 Markdown 代码块。JSON 字段必须包含：project_name, one_sentence, target_users, core_problem, solution, core_features, tech_stack, architecture, data_objects, mvp_plan, acceptance_criteria, cost_estimate, risks, next_action, recommendation_score, recommendation_reason。core_features 是 {name, details} 数组；mvp_plan 是 {phase, duration, tasks, deliverable} 数组；其余列表字段使用字符串数组。",
+              "你是一名资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部使用中文。严格输出一个 JSON 对象，不要 Markdown 代码块。JSON 字段必须包含：project_name, one_sentence, target_users, core_problem, solution, core_features, tech_stack, architecture, data_objects, mvp_plan, acceptance_criteria, cost_estimate, risks, next_action, recommendation_score, recommendation_reason。core_features 必须是 {name, details} 数组；mvp_plan 必须是 {phase, duration, tasks, deliverable} 数组；tech_stack、architecture、data_objects 和其余列表字段必须直接是字符串数组，禁止输出对象。",
           },
           { role: "user", content: JSON.stringify(prompt, null, 2) },
         ],
@@ -395,8 +395,22 @@ function renderAiPlan(plan) {
     plan.cost_estimate && typeof plan.cost_estimate === "object"
       ? plan.cost_estimate
       : {};
+  const asList = (items) => {
+    if (Array.isArray(items)) return items;
+    if (typeof items === "string") return [items];
+    if (items && typeof items === "object") {
+      return Object.entries(items).flatMap(([key, value]) => {
+        if (Array.isArray(value)) return value.map((item) => `${key}：${item}`);
+        if (value && typeof value === "object") {
+          return Object.entries(value).map(([subKey, subValue]) => `${key}·${subKey}：${subValue}`);
+        }
+        return `${key}：${value}`;
+      });
+    }
+    return [];
+  };
   const list = (items) =>
-    (Array.isArray(items) ? items : [])
+    asList(items)
       .map((item) => `<li>${escapeHtml(item)}</li>`)
       .join("");
 
@@ -418,11 +432,11 @@ function renderAiPlan(plan) {
     <ul>${features
       .map(
         (item) =>
-          `<li><strong>${escapeHtml(item.name || "功能")}</strong>：${escapeHtml(item.details || "")}</li>`,
+          `<li><strong>${escapeHtml(item.name || "功能")}</strong>：${escapeHtml(item.details || item.description || "")}</li>`,
       )
       .join("")}</ul>
     <h4>技术方案</h4>
-    <div class="chips">${(Array.isArray(plan.tech_stack) ? plan.tech_stack : [])
+    <div class="chips">${asList(plan.tech_stack)
       .map((item) => `<span class="chip">${escapeHtml(item)}</span>`)
       .join("")}</div>
     <h4>系统结构</h4>
