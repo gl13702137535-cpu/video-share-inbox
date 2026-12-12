@@ -337,7 +337,7 @@ function parseAiJson(content) {
 
 async function requestAIPlan(info, categories, raw, url) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 50000);
+  const timeout = setTimeout(() => controller.abort(), 80000);
   const prompt = {
     video: {
       title: info.title,
@@ -381,7 +381,7 @@ async function requestAIPlan(info, categories, raw, url) {
       if (!response.ok) {
         lastError = new Error(`AI 服务返回 ${response.status}`);
         if (response.status === 402) {
-          await new Promise((resolve) => setTimeout(resolve, 1800));
+          await new Promise((resolve) => setTimeout(resolve, 25000));
           continue;
         }
         throw lastError;
