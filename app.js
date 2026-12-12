@@ -343,10 +343,10 @@ async function requestAIPlan(info, categories, raw, url) {
       title: info.title,
       author: info.uploader,
       duration_seconds: info.duration,
-      description: info.description,
+      description: String(info.description || "").slice(0, 600),
       platform: info.source,
       url,
-      shared_text: raw,
+      shared_text: String(raw || "").slice(0, 800),
       detected_categories: categories,
       stats: info.stats || {},
     },
@@ -366,12 +366,12 @@ async function requestAIPlan(info, categories, raw, url) {
           body: JSON.stringify({
             model: "openai-fast",
             temperature: 0.35,
-            max_tokens: 1200,
+            max_tokens: 500,
             messages: [
               {
                 role: "system",
                 content:
-                  "你是一名资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部使用中文。严格输出一个 JSON 对象，不要 Markdown 代码块。JSON 字段必须包含：project_name, one_sentence, target_users, core_problem, solution, core_features, tech_stack, architecture, data_objects, mvp_plan, acceptance_criteria, cost_estimate, risks, next_action, recommendation_score, recommendation_reason。core_features 必须是 {name, details} 数组；mvp_plan 必须是 {phase, duration, tasks, deliverable} 数组；tech_stack、architecture、data_objects 和其余列表字段必须直接是字符串数组，禁止输出对象。",
+                  "你是资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部中文，总字数不超过800字。只输出JSON对象，不要代码块。字段：project_name, one_sentence, target_users(3项), core_problem, solution, core_features(4个{name,details}), tech_stack(4项), architecture(3项), data_objects(3项), mvp_plan(3个{phase,duration,tasks(2项),deliverable}), acceptance_criteria(3项), cost_estimate{time,money,main_cost}, risks(3项), next_action(3项), recommendation_score, recommendation_reason。除core_features和mvp_plan外，列表字段必须是字符串数组。",
               },
               { role: "user", content: JSON.stringify(prompt, null, 2) },
             ],
