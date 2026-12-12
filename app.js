@@ -322,6 +322,143 @@ function buildProjectPlan(categories, info) {
   };
 }
 
+function parseAiJson(content) {
+  const cleaned = String(content || "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
+  const start = cleaned.indexOf("{");
+  const end = cleaned.lastIndexOf("}");
+  if (start < 0 || end <= start) {
+    throw new Error("AI 没有返回结构化方案");
+  }
+  return JSON.parse(cleaned.slice(start, end + 1));
+}
+
+async function requestAIPlan(info, categories, raw, url) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 50000);
+  const prompt = {
+    video: {
+      title: info.title,
+      author: info.uploader,
+      duration_seconds: info.duration,
+      description: info.description,
+      platform: info.source,
+      url,
+      shared_text: raw,
+      detected_categories: categories,
+      stats: info.stats || {},
+    },
+    instructions:
+      "如果公开信息不足，要明确写出假设，不要虚构具体源码、价格或功能。方案要能直接交给一名开发者开始做。",
+  };
+
+  try {
+    const response = await fetch("https://text.pollinations.ai/openai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: "openai-fast",
+        temperature: 0.35,
+        max_tokens: 1800,
+        response_format: { type: "json_object" },
+        messages: [
+          {
+            role: "system",
+            content:
+              "你是一名资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部使用中文。严格输出一个 JSON 对象，不要 Markdown 代码块。JSON 字段必须包含：project_name, one_sentence, target_users, core_problem, solution, core_features, tech_stack, architecture, data_objects, mvp_plan, acceptance_criteria, cost_estimate, risks, next_action, recommendation_score, recommendation_reason。core_features 是 {name, details} 数组；mvp_plan 是 {phase, duration, tasks, deliverable} 数组；其余列表字段使用字符串数组。",
+          },
+          { role: "user", content: JSON.stringify(prompt, null, 2) },
+        ],
+      }),
+    });
+    if (!response.ok) {
+      throw new Error(`AI 服务返回 ${response.status}`);
+    }
+    const data = await response.json();
+    const choice = data.choices && data.choices[0];
+    const content =
+      choice && choice.message ? choice.message.content : "";
+    return parseAiJson(content);
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+function renderAiPlan(plan) {
+  const score = Math.max(1, Math.min(10, Number(plan.recommendation_score) || 7));
+  const features = Array.isArray(plan.core_features) ? plan.core_features : [];
+  const phases = Array.isArray(plan.mvp_plan) ? plan.mvp_plan : [];
+  const cost =
+    plan.cost_estimate && typeof plan.cost_estimate === "object"
+      ? plan.cost_estimate
+      : {};
+  const list = (items) =>
+    (Array.isArray(items) ? items : [])
+      .map((item) => `<li>${escapeHtml(item)}</li>`)
+      .join("");
+
+  return `
+    <div class="ai-plan-head">
+      <div>
+        <p class="eyebrow">AI FINAL PROJECT PLAN</p>
+        <h3>${escapeHtml(plan.project_name || "最终项目方案")}</h3>
+      </div>
+      <div class="ai-score">${score}<span>/10</span></div>
+    </div>
+    <p class="ai-summary">${escapeHtml(plan.one_sentence || "")}</p>
+    <h4>项目定位</h4>
+    <p><strong>要解决的问题：</strong>${escapeHtml(plan.core_problem || "")}</p>
+    <p><strong>解决方案：</strong>${escapeHtml(plan.solution || "")}</p>
+    <h4>目标用户</h4>
+    <ul>${list(plan.target_users)}</ul>
+    <h4>核心功能</h4>
+    <ul>${features
+      .map(
+        (item) =>
+          `<li><strong>${escapeHtml(item.name || "功能")}</strong>：${escapeHtml(item.details || "")}</li>`,
+      )
+      .join("")}</ul>
+    <h4>技术方案</h4>
+    <div class="chips">${(Array.isArray(plan.tech_stack) ? plan.tech_stack : [])
+      .map((item) => `<span class="chip">${escapeHtml(item)}</span>`)
+      .join("")}</div>
+    <h4>系统结构</h4>
+    <ol>${list(plan.architecture)}</ol>
+    <h4>数据对象</h4>
+    <ul>${list(plan.data_objects)}</ul>
+    <h4>MVP 开发计划</h4>
+    <div class="phase-list">${phases
+      .map(
+        (phase) => `
+          <div class="phase">
+            <div class="phase-title">
+              <strong>${escapeHtml(phase.phase || "阶段")}</strong>
+              <span>${escapeHtml(phase.duration || "")}</span>
+            </div>
+            <ul>${list(phase.tasks)}</ul>
+            <p><b>交付：</b>${escapeHtml(phase.deliverable || "")}</p>
+          </div>`,
+      )
+      .join("")}</div>
+    <h4>验收标准</h4>
+    <ul>${list(plan.acceptance_criteria)}</ul>
+    <h4>成本估算</h4>
+    <p><strong>时间：</strong>${escapeHtml(cost.time || "待评估")}</p>
+    <p><strong>资金：</strong>${escapeHtml(cost.money || "待评估")}</p>
+    <p><strong>主要成本：</strong>${escapeHtml(cost.main_cost || "待评估")}</p>
+    <h4>风险与规避</h4>
+    <ul>${list(plan.risks)}</ul>
+    <h4>现在先做什么</h4>
+    <ul>${list(plan.next_action)}</ul>
+    <h4>推荐理由</h4>
+    <p>${escapeHtml(plan.recommendation_reason || "")}</p>
+    <p class="muted">方案由 AI 根据视频公开信息生成，涉及具体源码、价格和平台能力时仍需人工核验。</p>
+  `;
+}
+
 async function analyze() {
   const raw = sourceInput.value.trim();
   const url = extractUrl(raw);
@@ -384,8 +521,8 @@ async function analyze() {
           <p>${escapeHtml(detail.scoreReasons.join("；") || "信息有限，建议先看完整演示")}</p>
         </div>
       </div>
-      <div class="project-plan">
-        <p class="eyebrow">可直接执行的项目方案</p>
+      <div class="project-plan" id="project-plan-box">
+        <p class="eyebrow">AI 正在生成最终方案</p>
         <h3>${escapeHtml(project.name)}</h3>
         <p>${escapeHtml(project.positioning)}</p>
         <h4>目标用户</h4>
@@ -427,6 +564,18 @@ async function analyze() {
       <p class="muted">当前解读基于公开标题、简介、作者与统计数据，未逐帧观看或转写整段口播；涉及实际效果时仍需打开原视频核验。</p>
       ${url ? `<p><a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">打开原视频</a></p>` : ""}
     `;
+    try {
+      const aiPlan = await requestAIPlan(info, categories, raw, url);
+      document.querySelector("#project-plan-box").innerHTML = renderAiPlan(aiPlan);
+    } catch (error) {
+      const box = document.querySelector("#project-plan-box");
+      if (box) {
+        box.insertAdjacentHTML(
+          "afterbegin",
+          `<p class="error">AI 最终方案暂时不可用，已保留本地方案：${escapeHtml(error.message)}</p>`,
+        );
+      }
+    }
   } catch (error) {
     resultBox.innerHTML = `<p class="error">${escapeHtml(error.message)}</p>`;
   } finally {
