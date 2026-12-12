@@ -171,6 +171,37 @@ button:disabled {
   padding-left: 20px;
 }
 
+.project-plan {
+  margin: 18px 0;
+  padding: 20px;
+  border: 1px solid rgba(99, 230, 190, 0.28);
+  border-radius: 20px;
+  background:
+    linear-gradient(145deg, rgba(99, 230, 190, 0.08), rgba(249, 168, 212, 0.04)),
+    rgba(4, 10, 20, 0.62);
+}
+
+.project-plan h3 {
+  margin: 0 0 10px;
+  color: var(--text);
+  font-size: 25px;
+}
+
+.project-plan h4 {
+  margin: 17px 0 7px;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.project-plan ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.project-plan li {
+  margin-bottom: 7px;
+}
+
 .score-row {
   display: grid;
   grid-template-columns: 92px 1fr;
