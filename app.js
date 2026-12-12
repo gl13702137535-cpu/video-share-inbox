@@ -355,33 +355,44 @@ async function requestAIPlan(info, categories, raw, url) {
   };
 
   try {
-    const response = await fetch("https://text.pollinations.ai/openai", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: "openai-fast",
-        temperature: 0.35,
-        max_tokens: 1800,
-        response_format: { type: "json_object" },
-        messages: [
-          {
-            role: "system",
-            content:
-              "你是一名资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部使用中文。严格输出一个 JSON 对象，不要 Markdown 代码块。JSON 字段必须包含：project_name, one_sentence, target_users, core_problem, solution, core_features, tech_stack, architecture, data_objects, mvp_plan, acceptance_criteria, cost_estimate, risks, next_action, recommendation_score, recommendation_reason。core_features 必须是 {name, details} 数组；mvp_plan 必须是 {phase, duration, tasks, deliverable} 数组；tech_stack、architecture、data_objects 和其余列表字段必须直接是字符串数组，禁止输出对象。",
-          },
-          { role: "user", content: JSON.stringify(prompt, null, 2) },
-        ],
-      }),
-    });
-    if (!response.ok) {
-      throw new Error(`AI 服务返回 ${response.status}`);
+    let lastError = null;
+    for (const referrer of ["video-share-inbox", "iphone-project-plan"]) {
+      const response = await fetch(
+        `https://text.pollinations.ai/openai?referrer=${encodeURIComponent(referrer)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            model: "openai-fast",
+            temperature: 0.35,
+            max_tokens: 1200,
+            messages: [
+              {
+                role: "system",
+                content:
+                  "你是一名资深产品经理和技术架构师。根据视频公开信息，直接给出最终项目方案。全部使用中文。严格输出一个 JSON 对象，不要 Markdown 代码块。JSON 字段必须包含：project_name, one_sentence, target_users, core_problem, solution, core_features, tech_stack, architecture, data_objects, mvp_plan, acceptance_criteria, cost_estimate, risks, next_action, recommendation_score, recommendation_reason。core_features 必须是 {name, details} 数组；mvp_plan 必须是 {phase, duration, tasks, deliverable} 数组；tech_stack、architecture、data_objects 和其余列表字段必须直接是字符串数组，禁止输出对象。",
+              },
+              { role: "user", content: JSON.stringify(prompt, null, 2) },
+            ],
+          }),
+        },
+      );
+      if (!response.ok) {
+        lastError = new Error(`AI 服务返回 ${response.status}`);
+        if (response.status === 402) {
+          await new Promise((resolve) => setTimeout(resolve, 1800));
+          continue;
+        }
+        throw lastError;
+      }
+      const data = await response.json();
+      const choice = data.choices && data.choices[0];
+      const content =
+        choice && choice.message ? choice.message.content : "";
+      return parseAiJson(content);
     }
-    const data = await response.json();
-    const choice = data.choices && data.choices[0];
-    const content =
-      choice && choice.message ? choice.message.content : "";
-    return parseAiJson(content);
+    throw lastError || new Error("AI 服务暂不可用");
   } finally {
     clearTimeout(timeout);
   }
